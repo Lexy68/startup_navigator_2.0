@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Поиск лучших локаций для бизнеса</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: white;
+        }
+
+        .container1 {
+            max-width: 1200px;
+            width: 100%;
+            text-align: center;
+        }
+        .container2 {
+            max-width: 1200px;
+            width: 100%;
+            text-align: left;
+        }
+        .logo {
+            font-size: 3em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .tagline {
+            font-size: 2em;
+            margin-bottom: 50px;
+            opacity: 0.8;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 30px;
+            margin: 40px 0;
+        }
+
+        .feature-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 30px;
+            transition: transform 0.3s, background 0.3s;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-10px);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .feature-icon {
+            font-size: 2.5em;
+            margin-bottom: 15px;
+        }
+
+        .feature-title {
+            font-size: 1.3em;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .feature-description {
+            opacity: 0.8;
+            line-height: 1.5;
+        }
+
+        .start-button {
+            background: white;
+            color: #764ba2;
+            border: none;
+            padding: 20px 60px;
+            font-size: 1.2em;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.3s, box-shadow 0.3s;
+            margin-top: 20px;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .start-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .info-section {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            margin-top: 40px;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            font-size: 2em;
+        }
+
+        p {
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container2">
+        <div class="logo">Поиск лучших локаций для открытия бизнеса в Москве в сфере общественного питания</div>
+        <div class="tagline"><i>Найдите идеальное место для вашего бизнеса</i></div>
+        <div class="info-section">
+            <h2>Как это работает?</h2>
+            <p> <strong>Укажите район поиска</strong> - отметьте на карте интересующую область</p>
+            <p> <strong>Укажите желаемый радиус поиска, площадь помещения и бюджет</strong> - учитываем детали</p>
+            <p> <strong>Получите рекомендации</strong> - система предложит лучшие варианты</p>
+            <p> <strong>Воспользуйтесь диаграммами</strong> - для быстрого анализа рекомендаций и принятия окончательного решения</p>
+        </div>
+    </div>
+    <div class="container1">
+        <p style="margin-top: 45px;">
+        <a href="/index" class="start-button">Начать поиск локации!</a>
+        </p>
+    </div>
+</body>
+</html>

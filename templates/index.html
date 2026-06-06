@@ -1,0 +1,678 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Анализ локаций для бизнеса общепита</title>
+    <meta charset="utf-8">
+    <!-- Подключаем Bootstrap 5 через CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Leaflet для карт -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <!-- Chart.js для графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+    <style>
+        body {
+            padding-top: 20px;
+            background-color: #f8f9fa;
+        }
+        .map-container {
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            height: 500px;
+        }
+        .control-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            height: 600px;
+            overflow-y: auto;
+        }
+        .stats-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-top: 20px;
+        }
+        .location-card {
+            border-left: 4px solid #0d6efd;
+            margin-bottom: 15px;
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+        .location-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .score-badge {
+            font-size: 1.2em;
+            padding: 8px 15px;
+        }
+        .search-info-box {
+            background: rgba(13, 110, 253, 0.1);
+            border-left: 4px solid #0d6efd;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .selected-point {
+            background-color: #198754;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            border: 3px solid white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        .result-marker {
+            background: transparent;
+            border: none;
+        }
+        .stats-badge {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: white;
+            padding: 10px 15px;
+            border-radius: 50px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            cursor: pointer;
+            z-index: 1000;
+        }
+        .stats-badge:hover {
+            background: #f8f9fa;
+        }
+        .chart-container {
+            position: relative;
+            height: 200px;
+            margin: 20px 0;
+        }
+        .metric-card {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .metric-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #0d6efd;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #6c757d;
+        }
+        .color-legend {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .legend-green { background-color: #28a745; }
+        .legend-yellow { background-color: #ffc107; }
+        .legend-red { background-color: #dc3545; }
+        .leaflet-attribution-flag {
+        display: none !important;
+    }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Заголовок -->
+        <p>
+        <div class="row mb-4">
+            <div class="col-12 text-center">
+                <h1 style="color: #2c3e50; font-weight: bold;">
+                     Сервис подбора бизнес-локаций общепита
+                </h1>
+                <p class="text-muted">С помощью анализа трафика, конкурентов и стоимости аренды</p>
+            </div>
+        </div>
+        </p>
+        <div class="row">
+            <!-- Левая колонка: Карта -->
+            <div class="col-md-7 mb-4">
+                <div class="map-container" id="map"></div>
+                <div class="mt-3">
+                    <div class="search-info-box">
+                        <h6>Инструкция по поиску:</h6>
+                        <ol class="mb-0">
+                            <li>Кликните на карте для выбора центра поиска</li>
+                            <li>Выберите радиус поиска с помощью ползунка</li>
+                            <li>Настройте дополнительные параметры справа</li>
+                            <li>Нажмите "Найти лучшие локации"</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Правая колонка: Панель управления -->
+            <div class="col-md-5">
+                <div class="control-panel">
+                    <h4 style="color: #2c3e50; border-bottom: 2px solid #0d6efd; padding-bottom: 10px;">
+                         Параметры поиска
+                    </h4>
+
+                    <!-- Информация о выбранной точке -->
+                    <div class="mb-3" id="selectedPointInfo" style="display: none;">
+                        <div class="alert alert-info p-2 small">
+                            <strong>Выбранная точка:</strong>
+                            <div id="coordinatesDisplay"></div>
+                        </div>
+                    </div>
+
+                    <!-- Выбор радиуса -->
+                    <div class="mb-3">
+                        <label class="form-label">
+                            <strong>Радиус поиска:</strong>
+                            <span id="radiusValue" class="badge bg-primary">500 м</span>
+                        </label>
+                        <input type="range" class="form-range" id="radius"
+                               min="100" max="2000" step="100" value="500"
+                               oninput="updateRadius()">
+                        <div class="d-flex justify-content-between small text-muted">
+                            <span>100 м</span>
+                            <span>500 м</span>
+                            <span>1000 м</span>
+                            <span>1500 м</span>
+                            <span>2000 м</span>
+                        </div>
+                    </div>
+
+                    <!-- Площадь помещения -->
+                    <div class="mb-3">
+                        <label class="form-label">Площадь помещения (м²):</label>
+                        <input type="number" class="form-control" id="area" value="50" min="10" max="1000">
+                    </div>
+
+                    <!-- Макс. аренда -->
+                    <div class="mb-3">
+                        <label class="form-label">Макс. аренда (руб./мес):</label>
+                        <input type="number" class="form-control" id="maxPrice" value="100000" min="10000" max="1000000">
+                    </div>
+
+                    <!-- Мин. рейтинг -->
+                    <div class="mb-3">
+                        <label class="form-label">Мин. рейтинг локации:</label>
+                        <input type="range" class="form-range" id="minScore"
+                               min="0" max="100" step="5" value="70"
+                               oninput="document.getElementById('scoreValue').textContent = this.value + '%'">
+                        <div class="text-center">
+                            <span id="scoreValue" class="badge bg-info">70%</span>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary w-100 mb-2"
+                            style="background: linear-gradient(135deg, #0d6efd, #0b5ed7);
+                                   border: none; padding: 12px;"
+                            onclick="searchLocations()"
+                            id="searchButton" disabled>
+                         Найти лучшие локации
+                    </button>
+
+                    <button class="btn btn-outline-info w-100 mb-2"
+                            onclick="loadStats()"
+                            data-bs-toggle="modal"
+                            data-bs-target="#statsModal">
+                         Статистика системы
+                    </button>
+
+                    <!-- Результаты -->
+                    <h5 style="color: #2c3e50; margin-top: 20px;"> Рекомендуемые площадки</h5>
+                    <div id="resultsContainer">
+                        <div class="text-center text-muted mt-3" id="initialMessage">
+                            <p>Выберите точку на карте и настройте параметры поиска</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Блок статистики и аналитики -->
+        <div class="stats-panel" id="analyticsPanel" style="display: none;">
+            <h5 style="color: #2c3e50; margin-bottom: 20px;"> Аналитика найденных локаций</h5>
+            <div class="row">
+                <!-- Ключевые метрики -->
+                <div class="col-md-3">
+                    <div class="metric-card">
+                        <div class="metric-value" id="avgPriceMetric">0</div>
+                        <div class="metric-label">Средняя аренда (руб/мес)</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="metric-card">
+                        <div class="metric-value" id="avgAreaMetric">0</div>
+                        <div class="metric-label">Средняя площадь (м²)</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="metric-card">
+                        <div class="metric-value" id="avgScoreMetric">0</div>
+                        <div class="metric-label">Средний рейтинг</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="metric-card">
+                        <div class="metric-value" id="bestPriceMetric">0</div>
+                        <div class="metric-label">Лучшая цена (руб/м²)</div>
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <!-- График распределения по рейтингу -->
+                <div class="col-md-12">
+                    <div class="chart-container" style="height: 250px;">
+                        <canvas id="scoreChart"></canvas>
+                    </div>
+                    <p class="text-center text-muted small">Распределение локаций по рейтингу</p>
+                </div>
+            </div>
+            <div class="row">
+                <!-- График цена vs площадь -->
+                <div class="col-md-12">
+                    <div class="chart-container" style="height: 300px;">
+                        <canvas id="priceAreaChart"></canvas>
+                    </div>
+                    <p class="text-center text-muted small">
+                        <span class="color-legend legend-green"></span> Отличные (80-100) |
+                        <span class="color-legend legend-yellow"></span> Хорошие (60-79) |
+                        <span class="color-legend legend-red"></span> Средние (ниже 60)
+                        — Соотношение цены и площади
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно со статистикой -->
+    <div class="modal fade" id="statsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"> Статистика системы</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="statsContent">
+                    Загрузка...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Подключаем Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // Глобальные переменные
+        var map;
+        var searchCenter = null;
+        var searchCircle = null;
+        var centerMarker = null;
+        var resultMarkers = [];
+
+        // Переменные для графиков
+        var scoreChart = null;
+        var priceAreaChart = null;
+
+        // Инициализация карты
+        function initMap() {
+            map = L.map('map').setView([55.7558, 37.6173], 13);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+
+            map.on('click', function(e) {
+                setSearchCenter(e.latlng);
+            });
+        }
+
+        // Установка центра поиска
+        function setSearchCenter(latlng) {
+            searchCenter = latlng;
+
+            if (centerMarker) map.removeLayer(centerMarker);
+            if (searchCircle) map.removeLayer(searchCircle);
+
+            centerMarker = L.marker(latlng, {
+                icon: L.divIcon({
+                    className: 'selected-point',
+                    iconSize: [16, 16]
+                })
+            }).addTo(map);
+
+            document.getElementById('coordinatesDisplay').innerHTML =
+                'Широта: ' + latlng.lat.toFixed(6) + '<br>' +
+                'Долгота: ' + latlng.lng.toFixed(6);
+
+            document.getElementById('selectedPointInfo').style.display = 'block';
+            document.getElementById('searchButton').disabled = false;
+            updateRadius();
+            map.setView(latlng, 15);
+        }
+
+        // Обновление радиуса поиска
+        function updateRadius() {
+            var radius = parseInt(document.getElementById('radius').value);
+            document.getElementById('radiusValue').textContent = radius + ' м';
+
+            if (searchCenter) {
+                if (searchCircle) map.removeLayer(searchCircle);
+                searchCircle = L.circle(searchCenter, {
+                    radius: radius,
+                    color: '#3388ff',
+                    weight: 2,
+                    opacity: 0.5,
+                    fillColor: '#3388ff',
+                    fillOpacity: 0.2
+                }).addTo(map);
+            }
+        }
+
+        // Функция поиска локаций
+        function searchLocations() {
+            if (!searchCenter) {
+                alert('Пожалуйста, выберите точку на карте для поиска!');
+                return;
+            }
+
+            var radius = parseInt(document.getElementById('radius').value);
+            var area = document.getElementById('area').value;
+            var maxPrice = document.getElementById('maxPrice').value;
+            var minScore = parseInt(document.getElementById('minScore').value);
+
+            var searchButton = document.getElementById('searchButton');
+            searchButton.innerHTML = '⏳ Поиск...';
+            searchButton.disabled = true;
+
+            fetch('/api/save_search', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    lat: searchCenter.lat,
+                    lng: searchCenter.lng,
+                    radius: radius,
+                    area: area,
+                    max_price: maxPrice,
+                    min_score: minScore
+                })
+            });
+
+            fetch('/api/get_locations', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    lat: searchCenter.lat,
+                    lng: searchCenter.lng,
+                    radius: radius,
+                    area: area,
+                    max_price: maxPrice,
+                    min_score: minScore
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                displayResults(data.locations);
+                if (data.locations && data.locations.length > 0) {
+                    showAnalytics(data.locations);
+                } else {
+                    document.getElementById('analyticsPanel').style.display = 'none';
+                }
+                searchButton.innerHTML = ' Найти лучшие локации';
+                searchButton.disabled = false;
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                searchButton.innerHTML = ' Найти лучшие локации';
+                searchButton.disabled = false;
+            });
+        }
+
+        // Показать аналитику
+        function showAnalytics(locations) {
+            document.getElementById('analyticsPanel').style.display = 'block';
+
+            // Расчет метрик
+            var avgPrice = locations.reduce((sum, l) => sum + l.price, 0) / locations.length;
+            var avgArea = locations.reduce((sum, l) => sum + l.area, 0) / locations.length;
+            var avgScore = locations.reduce((sum, l) => sum + l.score, 0) / locations.length;
+            var bestPrice = Math.min(...locations.map(l => l.price / l.area));
+
+            document.getElementById('avgPriceMetric').innerHTML = Math.round(avgPrice).toLocaleString();
+            document.getElementById('avgAreaMetric').innerHTML = Math.round(avgArea);
+            document.getElementById('avgScoreMetric').innerHTML = Math.round(avgScore);
+            document.getElementById('bestPriceMetric').innerHTML = Math.round(bestPrice);
+
+            // График распределения по рейтингу
+            var scoreRanges = [0, 0, 0, 0, 0];
+            locations.forEach(l => {
+                if (l.score < 60) scoreRanges[0]++;
+                else if (l.score < 70) scoreRanges[1]++;
+                else if (l.score < 80) scoreRanges[2]++;
+                else if (l.score < 90) scoreRanges[3]++;
+                else scoreRanges[4]++;
+            });
+
+            if (scoreChart) scoreChart.destroy();
+            var scoreCtx = document.getElementById('scoreChart').getContext('2d');
+            scoreChart = new Chart(scoreCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Плохие (<60)', 'Средние (60-69)', 'Хорошие (70-79)', 'Отличные (80-89)', 'Превосходные (90-100)'],
+                    datasets: [{
+                        label: 'Количество локаций',
+                        data: scoreRanges,
+                        backgroundColor: ['#dc3545', '#fd7e14', '#ffc107', '#20c997', '#28a745'],
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: { callbacks: { label: (ctx) => `${ctx.raw} локаций` } }
+                    }
+                }
+            });
+
+            // График цена vs площадь (топ-10 по рейтингу)
+            var top10 = [...locations].sort((a,b) => b.score - a.score).slice(0, 10);
+
+            if (priceAreaChart) priceAreaChart.destroy();
+            var priceAreaCtx = document.getElementById('priceAreaChart').getContext('2d');
+            priceAreaChart = new Chart(priceAreaCtx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Локации',
+                        data: top10.map(l => ({ x: l.area, y: l.price })),
+                        backgroundColor: top10.map(l => {
+                            if (l.score >= 80) return '#28a745';
+                            if (l.score >= 60) return '#ffc107';
+                            return '#dc3545';
+                        }),
+                        pointRadius: 10,
+                        pointHoverRadius: 14,
+                        pointBorderColor: 'white',
+                        pointBorderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Площадь (м²)', font: { weight: 'bold' } },
+                            beginAtZero: true
+                        },
+                        y: {
+                            title: { display: true, text: 'Аренда (руб/мес)', font: { weight: 'bold' } },
+                            beginAtZero: true
+                        }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const loc = top10[ctx.dataIndex];
+                                    return [
+                                        `${loc.name}`,
+                                        `Площадь: ${ctx.raw.x} м²`,
+                                        `Аренда: ${ctx.raw.y.toLocaleString()} руб/мес`,
+                                        `Рейтинг: ${loc.score}`,
+                                        `Трафик: ${loc.traffic}`,
+                                        `Конкуренты: ${loc.competitors}`
+                                    ];
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Отображение результатов
+        function displayResults(locations) {
+            resultMarkers.forEach(marker => map.removeLayer(marker));
+            resultMarkers = [];
+
+            var container = document.getElementById('resultsContainer');
+            container.innerHTML = '';
+
+            if (!locations || locations.length === 0) {
+                container.innerHTML = `
+                    <div class="alert alert-warning text-center">
+                        <p>🚫 В выбранном районе не найдено подходящих локаций</p>
+                        <p class="small">Попробуйте изменить параметры поиска или выберите другую точку</p>
+                    </div>
+                `;
+                return;
+            }
+
+            locations.sort((a, b) => b.score - a.score);
+            var markersGroup = L.layerGroup().addTo(map);
+
+            locations.forEach(location => {
+                var markerColor = location.score >= 80 ? '#28a745' :
+                                 location.score >= 60 ? '#ffc107' : '#dc3545';
+
+                var marker = L.marker([location.lat, location.lng], {
+                    icon: L.divIcon({
+                        className: 'result-marker',
+                        html: `<div style="background-color: ${markerColor}; color: white; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">${Math.round(location.score)}</div>`,
+                        iconSize: [30, 30]
+                    })
+                }).addTo(markersGroup);
+
+                marker.bindPopup(`
+                    <div style="min-width: 200px;">
+                        <h6 style="margin: 0 0 10px 0;">${location.name}</h6>
+                        <p style="margin: 0 0 5px 0; font-size: 14px;">${location.address}</p>
+                        <hr style="margin: 8px 0;">
+                        <div style="font-size: 13px;">
+                            <div>💰 ${location.price.toLocaleString()} руб./мес</div>
+                            <div>📐 ${location.area} м²</div>
+                            <div>⭐ ${location.score}</div>
+                            <div>👥 ${location.traffic}</div>
+                            <div>⚔️ ${location.competitors} конкурентов</div>
+                            <div>📏 ${location.distance} м</div>
+                        </div>
+                    </div>
+                `);
+
+                resultMarkers.push(marker);
+
+                var card = document.createElement('div');
+                card.className = 'card location-card';
+                card.onclick = () => { map.setView([location.lat, location.lng], 16); marker.openPopup(); };
+
+                var scoreClass = location.score >= 80 ? 'bg-success' : location.score >= 60 ? 'bg-warning' : 'bg-danger';
+
+                card.innerHTML = `
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <h6 class="card-title" style="flex: 1; margin-right: 10px;">${location.name}</h6>
+                            <span class="badge rounded-pill ${scoreClass} score-badge">${Math.round(location.score)}</span>
+                        </div>
+                        <p class="card-text text-muted small mb-2">${location.address}</p>
+                        <div class="row small mb-2">
+                            <div class="col-6"><strong>💰 ${location.price.toLocaleString()} руб.</strong></div>
+                            <div class="col-6"><strong>📐 ${location.area} м²</strong></div>
+                        </div>
+                        <div class="row small">
+                            <div class="col-6">👥 ${location.traffic}</div>
+                            <div class="col-6">⚔️ ${location.competitors}</div>
+                        </div>
+                        <div class="small text-muted mt-1">📏 ${location.distance} м от центра</div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+
+            var avgScore = Math.round(locations.reduce((a, b) => a + b.score, 0) / locations.length);
+            var maxScore = Math.max(...locations.map(l => l.score));
+
+            var statsCard = document.createElement('div');
+            statsCard.className = 'card mt-3 border-info';
+            statsCard.innerHTML = `
+                <div class="card-body p-3">
+                    <div class="row text-center">
+                        <div class="col-4"><div class="text-primary fw-bold">${locations.length}</div><div class="text-muted small">Найдено</div></div>
+                        <div class="col-4"><div class="text-success fw-bold">${Math.round(maxScore)}</div><div class="text-muted small">Лучший</div></div>
+                        <div class="col-4"><div class="text-warning fw-bold">${avgScore}</div><div class="text-muted small">Средний</div></div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(statsCard);
+        }
+
+        // Функция загрузки статистики
+        function loadStats() {
+            fetch('/api/stats')
+                .then(response => response.json())
+                .then(data => {
+                    const statsHtml = `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6> Поисковые запросы</h6>
+                                <p>Всего поисков: <strong>${data.total_searches}</strong></p>
+                                <p>Средний радиус: <strong>${data.avg_radius} м</strong></p>
+                            </div>
+                            <div class="col-md-6">
+                                <h6> Информация о данных</h6>
+                                <p>Объектов в базе: <strong>${data.data_info.total_objects}</strong></p>
+                                <p>Последнее обновление: <strong>${data.data_info.last_update}</strong></p>
+                            </div>
+                        </div>
+                        <hr>
+                        <div class="alert alert-info mt-3">
+                            <small> Данные обновляются автоматически каждый час</small>
+                        </div>
+                    `;
+                    document.getElementById('statsContent').innerHTML = statsHtml;
+                })
+                .catch(error => {
+                    document.getElementById('statsContent').innerHTML = `<div class="alert alert-danger">Ошибка загрузки статистики: ${error}</div>`;
+                });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            document.getElementById('minScore').addEventListener('input', function() {
+                document.getElementById('scoreValue').textContent = this.value + '%';
+            });
+            updateRadius();
+            loadStats();
+        });
+    </script>
+</body>
+</html>
