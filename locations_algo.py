@@ -1,21 +1,20 @@
-import xml.etree.ElementTree as ET
 import math
 from typing import List, Dict, Any, Optional
 import time
 import json
 import os
 from datetime import datetime, timedelta
+from datetime import date
 import threading
 import competitors_finder
 import requests
 
 
-XML_URL = "https://static.sutochno.ru/doc/files/xml/yrl_searchapp.xml"
-XML_FILE = 'sutochno_raw.xml'
-CACHE_FILE = 'sutochno_cache.json'
+
+CACHE_FILE = 'general_database_premises.json'
 CACHE_EXPIRY_DAYS = 7
-UPDATE_INTERVAL_HOURS = 6
-MAX_OBJECTS = 150000
+UPDATE_INTERVAL_HOURS = 1
+LIM = 50 #change on 1000 in prod
 
 
 properties_cache = []
@@ -37,337 +36,201 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     return R * c
 
 
-def is_suitable_for_catering(prop: Dict[str, Any]) -> bool:
-
-    area = prop.get('area', 0)
-    if area < 30:
-        return False
-
-    property_type = prop.get('property_type', '').lower()
-    suitable_types = ['коммерческое', 'нежилое', 'торговое', 'офисное']
-
-    if property_type and property_type not in suitable_types:
-        return False
-
-    floor = prop.get('floor', 0)
-    if floor > 3 and floor != 0:
-        return False
-
-    if prop.get('price', 0) <= 0:
-        return False
-
-    return True
-
-
-def download_xml():
-
-
-    print(f"Скачиваю XML...")
-
-    try:
-        # ВРЕМЕННЫЙ ФАЙЛ
-        temp_file = XML_FILE + '.download'
-
-        # Удаляем старый временный файл если есть
-        if os.path.exists(temp_file):
-            try:
-                os.remove(temp_file)
-            except:
-                pass
-
-        # СКАЧИВАЕМ ВО ВРЕМЕННЫЙ ФАЙЛ
-        response = requests.get(XML_URL, stream=True, timeout=3600)
-        response.raise_for_status()
-
-        total_size = int(response.headers.get('content-length', 0))
-        if total_size > 0:
-            size_gb = total_size / (1024 ** 3)
-            print(f" Размер: {size_gb:.2f} ГБ")
-
-        with open(temp_file, 'wb') as f:
-            downloaded = 0
-            last_percent = 0
-            start_time = time.time()
-
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    f.write(chunk)
-                    downloaded += len(chunk)
-
-                    if total_size > 0:
-                        percent = (downloaded / total_size) * 100
-
-                        if int(percent) > last_percent:
-                            last_percent = int(percent)
-                            if last_percent % 10 == 0:
-                                elapsed = time.time() - start_time
-                                if elapsed > 0:
-                                    speed_mb = downloaded / (1024 * 1024) / elapsed
-                                    remaining = (total_size - downloaded) / (
-                                                1024 * 1024) / speed_mb if speed_mb > 0 else 0
-                                    print(
-                                        f" Прогресс: {percent:.1f}% | Скорость: {speed_mb:.1f} МБ/с | Осталось: {remaining / 60:.1f} мин")
-
-        elapsed_total = time.time() - start_time
-        print(f" XML скачан во временный файл за {elapsed_total / 60:.1f} минут")
-
-        # ПРОВЕРЯЕМ РАЗМЕР
-        file_size = os.path.getsize(temp_file) / (1024 ** 3)
-        if file_size < 1.0:
-            print(f" Файл слишком маленький ({file_size:.2f} ГБ)")
-            os.remove(temp_file)
-            return False
-
-        # УДАЛЯЕМ СТАРЫЙ XML
-        for attempt in range(5):
-            try:
-                if os.path.exists(XML_FILE):
-                    os.remove(XML_FILE)
-                    print(f" Старый XML удален")
-                break
-            except Exception as e:
-                if attempt < 4:
-                    print(f"Не могу удалить старый XML, попытка {attempt + 1}/5...")
-                    time.sleep(2)
-                else:
-                    print(f" Не удалось удалить старый XML: {e}")
-                    os.remove(temp_file)
-                    return False
-
-        # ПЕРЕИМЕНОВЫВАЕМ ВРЕМЕННЫЙ В ОСНОВНОЙ
-        os.rename(temp_file, XML_FILE)
-        print(f"Новый XML сохранен ({file_size:.2f} ГБ)")
-
-        return True
-
-    except Exception as e:
-        print(f" Ошибка скачивания: {e}")
-        return False
-
-
-def parse_offer_element(elem) -> Optional[Dict[str, Any]]:
-    """
-    Парсит один offer элемент
-    """
-    prop = {}
-
-    # ID
-    prop['id'] = elem.get('internal-id', '')
-
-    # Убираем пространство имен из тегов
-    def get_text(tag_name):
-        for child in elem:
-            clean_tag = child.tag.split('}')[-1]
-            if clean_tag == tag_name and child.text:
-                return child.text.strip()
-        return None
-
-    # Тип и категория
-    prop['type'] = get_text('type') or 'аренда'
-    prop['property_type'] = get_text('property-type') or 'жилая'
-    prop['category'] = get_text('category') or 'flat'
-
-    # Ищем location
-    location = None
-    for child in elem:
-        clean_tag = child.tag.split('}')[-1]
-        if clean_tag == 'location':
-            location = child
-            break
-
-    if location is not None:
-        # координаты из loc
-        lat, lng = None, None
-        addr = None
-        city = None
-        region = None
-
-        for sub in location:
-            clean_sub = sub.tag.split('}')[-1]
-            if clean_sub == 'latitude' and sub.text:
-                try:
-                    lat = float(sub.text)
-                except:
-                    pass
-            elif clean_sub == 'longitude' and sub.text:
-                try:
-                    lng = float(sub.text)
-                except:
-                    pass
-            elif clean_sub == 'address' and sub.text:
-                addr = sub.text.strip()
-            elif clean_sub == 'locality-name' and sub.text:
-                city = sub.text.strip()
-            elif clean_sub == 'region' and sub.text:
-                region = sub.text.strip()
-
-        if lat is not None and lng is not None:
-            prop['latitude'] = lat
-            prop['longitude'] = lng
-            if addr:
-                prop['address'] = addr
-            if city:
-                prop['city'] = city
-            if region:
-                prop['region'] = region
-        else:
-            return None
-    else:
-        return None
-
-    # Цена
-    price_elem = None
-    for child in elem:
-        clean_tag = child.tag.split('}')[-1]
-        if clean_tag == 'price':
-            price_elem = child
-            break
-
-    if price_elem is not None:
-        for sub in price_elem:
-            clean_sub = sub.tag.split('}')[-1]
-            if clean_sub == 'value' and sub.text:
-                try:
-                    prop['price'] = float(sub.text)
-                except:
-                    pass
-            elif clean_sub == 'currency' and sub.text:
-                prop['currency'] = sub.text
-            elif clean_sub == 'period' and sub.text:
-                prop['period'] = sub.text
-
-    # Площадь
-    area_elem = None
-    for child in elem:
-        clean_tag = child.tag.split('}')[-1]
-        if clean_tag == 'area':
-            area_elem = child
-            break
-
-    if area_elem is not None:
-        for sub in area_elem:
-            clean_sub = sub.tag.split('}')[-1]
-            if clean_sub == 'value' and sub.text:
-                try:
-                    prop['area'] = float(sub.text)
-                except:
-                    pass
-
-
-    rooms = get_text('rooms')
-    if rooms:
-        try:
-            prop['rooms'] = int(rooms)
-        except:
-            prop['rooms'] = 1
-
-
-    floor = get_text('floor')
-    if floor:
-        try:
-            prop['floor'] = int(floor)
-        except:
-            pass
-
-
-    floors_total = get_text('floors-total')
-    if floors_total:
-        try:
-            prop['floors_total'] = int(floors_total)
-        except:
-            pass
-
-
-    renovation = get_text('renovation')
-    if renovation:
-        prop['renovation'] = renovation
-
-
-    images = []
-    for child in elem:
-        clean_tag = child.tag.split('}')[-1]
-        if clean_tag == 'image' and child.text:
-            images.append(child.text)
-            if len(images) >= 3:
-                break
-    if images:
-        prop['images'] = images
-
-
-    if prop.get('price', 0) > 0 and prop.get('area', 0) > 0:
-        return prop
-    return None
-
-
-def parse_large_xml_streaming(max_objects: int = None):
-
-    print(f" Читаем файл: {XML_FILE}")
-
-    if not os.path.exists(XML_FILE):
-        print(f"Файл {XML_FILE} не найден!")
-        return []
-
-    file_size = os.path.getsize(XML_FILE) / (1024 * 1024 * 1024)
-    print(f" Размер файла: {file_size:.2f} ГБ")
-
+#здесь будет запрос в ads api ПО МОСКВЕ, коммерческие помещения, цена, тип должен быть указан отдельно сдам продам, оба нужны, адрес, и используем сразу save to cache с api сразу. Нужно название цена
+def get_ads_api():
+    token = ''
     properties = []
-    total = 0
-    valid = 0
-    start_time = time.time()
+    current_time = datetime.now().strftime("%H:%M:%S")
+    today = date.today()
+    two_days_ago = today - timedelta(days=2)
+    fl = True
+    while fl:
+        response = requests.get(f'https://ads-api.ru/main/api?user=user@localhost.net&token={token}&format=json&date1={two_days_ago}+17:00:00&date2={today}+{current_time}&city=Москва&withcoords=1&nedvigimost_type=1,2&category_id=7', timeout=60)
+        raw_data = response.json()
 
-    try:
-        for event, elem in ET.iterparse(XML_FILE, events=('end',)):
-
-            if elem.tag.endswith('offer'):
-                total += 1
-
-                try:
-                    prop = parse_offer_element(elem)
-                    if prop:
-                        valid += 1
-                        properties.append(prop)
-
-                    if total % 10000 == 0:
-                        elapsed = time.time() - start_time
-                        speed = total / elapsed if elapsed > 0 else 0
-                        print(f"  {total:,} объектов, {valid:,} валидных ({speed:.0f} об/сек)")
-
-                    if max_objects and len(properties) >= max_objects:
-                        print(f"Достигнут лимит в {max_objects} объектов")
-                        break
-
-                except Exception as e:
-                    pass
-
-                elem.clear()
-
-        elapsed = time.time() - start_time
-        print(f"\nПарсинг завершен за {elapsed:.1f} сек")
-        print(f"Всего: {total:,}, валидных: {valid:,}")
-
-        return properties
-
-    except Exception as e:
-        print(f"Ошибка парсинга: {e}")
-        return properties
+        # Проверяем успешность ответа
+        if raw_data.get('status') != 'ok':
+            print(f"API вернул ошибку: {raw_data.get('status')}")
+            return []
 
 
-def load_data(force_reload=False, max_objects: int = None):
-    """Загружает данные из кеша или парсит ксмл"""
+        items = raw_data.get('data', [])
+        print(f"Получено сырых объектов {len(items)}")
+        if (len(items) < LIM):
+            if (len(items) == 0):
+                print("len(items) = 0, end cycle.")
+                break
+            fl = False
+        last_item = items[-1]
+        last_item_date = last_item.get('time','')
+        if not last_item_date:
+            print('data not exist')
+            break
+        try:
+            last_date = datetime.strptime(last_item_date, '%Y-%m-%d %H:%M:%S').date()
+            today = last_date
+            if two_days_ago >= today:
+                print("protect from cycle.")
+                break
+        except:
+
+            try:
+                last_date = datetime.strptime(last_item_date.split()[0], '%Y-%m-%d').date()
+                today = last_date
+            except:
+                print("Не могу открыть дату, останавливаюсь")
+                break
+
+        print("пауза 6 сек.....")
+        time.sleep(6)
+
+
+
+
+        for item in items:
+            try:
+
+                coords = item.get('coords', {})
+                lat = float(coords.get('lat', 0)) if coords.get('lat') else 0
+                lng = float(coords.get('lng', 0)) if coords.get('lng') else 0
+
+                if lat == 0 or lng == 0:
+                    continue
+
+
+                deal_type = item.get('nedvigimost_type', '')
+
+
+                price = float(item.get('price', 0))
+
+
+
+                area = 0
+
+                params = item.get('params', {})
+                if 'Площадь' in params:
+                    try:
+                        area = float(params['Площадь'].replace(',', '.'))
+                    except:
+                        pass
+
+                if area == 0 and 'param_2313' in item:
+                    try:
+                        area = float(item['param_2313'].replace(',', '.'))
+                    except:
+                        pass
+
+                if area == 0 and 'param_2515' in item:
+                    try:
+                        area = float(item['param_2515'].replace(',', '.'))
+                    except:
+                        pass
+
+
+                floor = 0
+                if 'Этаж' in params:
+                    try:
+                        floor = int(params['Этаж'])
+                    except:
+                        pass
+                if floor == 0 and 'param_2113' in item:
+                    try:
+                        floor = int(item['param_2113'])
+                    except:
+                        pass
+                if floor == 0 and 'param_2315' in item:
+                    try:
+                        floor = int(item['param_2315'])
+                    except:
+                        pass
+
+
+                rooms = 0
+                if 'Количество комнат' in params:
+                    try:
+                        rooms = int(params['Количество комнат'])
+                    except:
+                        pass
+                if rooms == 0 and 'param_1945' in item:
+                    try:
+                        rooms = int(item['param_1945'])
+                    except:
+                        pass
+
+
+                address = item.get('address', '')
+                city = item.get('city', 'Москва')
+
+
+                prop = {
+                    'id': str(item.get('id', '')),
+                    'avitoid': item.get('avitoid', ''),
+                    'latitude': lat,
+                    'longitude': lng,
+                    'address': address,
+                    'city': city,
+                    'region': item.get('region', ''),
+                    'price': price,
+                    'area': area,
+                    'rooms': rooms,
+                    'floor': floor,
+                    'deal_type': deal_type,
+                    'property_type': 'коммерческое',
+                    'currency': item.get('price_metric', '₽'),
+                    'period': 'месяц',
+                    'source': item.get('source', ''),
+                    'url': item.get('url', ''),
+                    'title': item.get('title', ''),
+                    'description': item.get('description', ''),
+                    'images': item.get('images', []),
+                    'params': params,
+                    'metro': item.get('metro', ''),
+                    'person_type': item.get('person_type', ''),
+                    'time_source_created': item.get('time_source_created', ''),
+                    'km_do_metro': item.get('km_do_metro', 0),
+                    'score': 0
+                }
+
+
+                if 'Посуточно' in str(item.get('param_2016', '')):
+                    prop['period'] = 'сутки'
+
+
+                if deal_type == 'Продам':
+                    prop['period'] = 'навсегда'
+
+
+                if prop['area'] <= 0:
+                    continue
+
+                properties.append(prop)
+
+            except Exception as e:
+                print(f"Ошибка обработки объекта: {e}")
+                continue
+
+        print(f" Преобразовано {len(properties)} объектов")
+    return properties
+
+
+
+
+def load_data(force_reload=False):
+    """Загружает данные из кеша или отправляет post в ads api"""
     if not force_reload:
         cache_data = load_from_cache()
         if cache_data:
             print(f"Загружено из кеша: {len(cache_data)} объектов")
             return cache_data
 
-    print(" Парсинг XML...")
-    properties = parse_large_xml_streaming(max_objects)
+    print("Запрос в ADS API")
+    properties = get_ads_api()
 
     if properties:
         save_to_cache(properties)
         print(f" Сохранено в кеш: {len(properties)} объектов")
     else:
-        print(" Не удалось загрузить")
+        print(" Не удалось отправить запрос")
 
     return properties
 
@@ -404,7 +267,7 @@ def load_from_cache() -> Optional[List[Dict[str, Any]]]:
         return cache_entry['data']
 
     except Exception as e:
-        print(f"⚠ Ошибка загрузки кеша: {e}")
+        print(f"Ошибка загрузки кеша: {e}")
         return None
 
 
@@ -418,25 +281,12 @@ def update_data_periodically():
             print(f" ОБНОВЛЕНИЕ ДАННЫХ")
             print(f" Время: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
-            #СКАЧИВАЕМ ВО ВРЕМЕННЫЙ
-            if download_xml():
-                print(f"\n Парсинг нового XML.")
-
+            new_data = get_ads_api()
+            if new_data:
                 with update_lock:
-                    # ПАРСИМ НОВЫЙ
-                    new_data = parse_large_xml_streaming(max_objects=MAX_OBJECTS)
-
-                    if new_data and len(new_data) > 0:
-                        #ОБНОВЛЯЕМ КЕШ
-                        properties_cache = new_data
-                        last_update_time = datetime.now()
-                        save_to_cache(new_data)
-                        print(f"\n ОБНОВЛЕНИЕ ЗАВЕРШЕНО")
-                        print(f" Объектов в базе: {len(properties_cache)}")
-                    else:
-                        print(f"\n Не удалось распарсить XML (0 объектов)")
-            else:
-                print(f"\n Не удалось скачать XML, пропускаю обновление")
+                    properties_cache = new_data
+                    last_update_time = datetime.now()
+                    save_to_cache(new_data)
 
             print(f"\n Следующее обновление через {UPDATE_INTERVAL_HOURS} час(ов)")
             print(f"{'=' * 60}\n")
@@ -471,23 +321,16 @@ def start_auto_update():
         print(f" Загружено {len(properties_cache)} объектов из кеша")
     else:
 
-        print(" Кеш не найден, скачиваю XML...")
-
-
-        if download_xml():
-            print(" Парсинг скачанного XML...")
-            properties_cache = parse_large_xml_streaming(max_objects=MAX_OBJECTS)
-
-            if properties_cache:
-                last_update_time = datetime.now()
-                save_to_cache(properties_cache)
-                print(f"\n  ЗАГРУЗКА ЗАВЕРШЕНА!")
-                print(f" Объектов в базе: {len(properties_cache)}")
-            else:
-                print(" Не удалось распарсить XML")
-                properties_cache = []
+        print(" Кеш не найден, POST ads api sending...")
+        print("запрос в api адс")
+        properties_cache = get_ads_api()
+        if properties_cache:
+            last_update_time = datetime.now()
+            save_to_cache(properties_cache)
+            print(f"\n  ЗАГРУЗКА ЗАВЕРШЕНА!")
+            print(f" Объектов в базе: {len(properties_cache)}")
         else:
-            print(" Не удалось скачать XML")
+            print(" Не удалось отправить запрос")
             properties_cache = []
 
 
@@ -501,7 +344,7 @@ def get_current_data():
     global properties_cache
     with update_lock:
         if not properties_cache:
-            properties_cache = load_data(max_objects=MAX_OBJECTS)
+            properties_cache = load_data()
         return properties_cache.copy() if properties_cache else []
 
 
@@ -512,13 +355,13 @@ def force_update_data():
     print(" ПРИНУДИТЕЛЬНОЕ ОБНОВЛЕНИЕ...")
 
     with update_lock:
-        if download_xml():
-            new_data = parse_large_xml_streaming(max_objects=MAX_OBJECTS)
-            if new_data:
-                properties_cache = new_data
-                last_update_time = datetime.now()
-                save_to_cache(new_data)
-                return new_data
+        new_data = get_ads_api()
+        if new_data:
+
+            properties_cache = new_data
+            last_update_time = datetime.now()
+            save_to_cache(new_data)
+            return new_data
 
     return None
 
@@ -596,8 +439,7 @@ def search_nearby(lat: float, lng: float, radius: int = 1000, limit: int = 20):
     search_time = time.time() - start_time
     print(f"\n Найдено: {len(nearby)} объектов за {search_time:.2f} сек")
 
-    catering_count = sum(1 for p in nearby if is_suitable_for_catering(p))
-    print(f" Подходят для общепита: {catering_count}")
+
 
     for i, prop in enumerate(nearby[:limit]):
         price = prop.get('price', 0)
@@ -605,14 +447,14 @@ def search_nearby(lat: float, lng: float, radius: int = 1000, limit: int = 20):
         period = prop.get('period', 'день')
         area = prop.get('area', 0)
         score = prop.get('score', 0)
-        is_catering = "✓" if is_suitable_for_catering(prop) else " "
 
-        print(f"\n{i + 1}. [{is_catering}] {prop.get('address', 'Нет адреса')}")
+
+
         print(f"    {prop['distance']:.0f}м |  {score}")
         print(f"    {price:,.0f} {currency}/{period}")
         if area > 0:
-            print(f"   📐 {area}м² • {price / area:,.0f} руб/м²")
-        print(f"    {prop['traffic']} трафик | ⚔️ {prop['competitors']} конкурентов")
+            print(f"    {area}м² • {price / area:,.0f} руб/м²")
+        print(f"    {prop['traffic']} трафик |  {prop['competitors']} конкурентов")
 
     return nearby[:limit]
 
