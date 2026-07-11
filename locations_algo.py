@@ -2,11 +2,10 @@ import math
 from typing import List, Dict, Any, Optional
 import time
 import json
-import os
 from datetime import datetime, timedelta
 from datetime import date
 import threading
-import competitors_finder
+from competitors_finder import  count_competitors_in_radius_product_shop,count_competitors_in_radius_catering
 import requests
 
 
@@ -15,7 +14,6 @@ CACHE_FILE = 'general_database_premises.json'
 CACHE_EXPIRY_DAYS = 7
 UPDATE_INTERVAL_HOURS = 1
 LIM = 50 #change on 1000 in prod
-
 
 properties_cache = []
 last_update_time = None
@@ -374,13 +372,21 @@ def calculate_location_score(distance: float, radius: int) -> float:
     return max(0, min(100, round(final_score, 1)))
 
 
-def estimate_competitors(lat: float, lon: float, radius: int = 500) -> int:
+def estimate_competitors(lat: float, lon: float,bus_type:str, radius: int = 500)-> int:
     """Считает реальных конкурентов из базы OSM в радиусе"""
     try:
-        competitors_count = competitors_finder.count_competitors_in_radius(lat, lon, radius)
-        if competitors_count == 0:
-            return 3
-        return max(1, min(70, competitors_count))
+        if bus_type == "cafe":
+            competitors_count = count_competitors_in_radius_catering(lat, lon, radius)
+            if competitors_count == 0:
+                return 3
+            return max(1, min(70, competitors_count))
+        if bus_type == "food_shop":
+            competitors_count = count_competitors_in_radius_product_shop(lat, lon, radius)
+            if competitors_count == 0:
+                return 3
+            return max(1, min(70, competitors_count))
+
+
     except Exception as e:
         print(f"Ошибка получения конкурентов: {e}")
         return 3
@@ -397,8 +403,19 @@ def estimate_traffic(competitors: int) -> str:
     else:
         return "очень высокий"
 
+def is_suitable_for(prop):
+    area = prop.get('area',0)
+    floor = prop.get('floor',0)
 
-def search_nearby(lat: float, lng: float, radius: int = 1000, limit: int = 20):
+    if area >= 50 and (floor == 1 or floor == 0 or floor == 2):
+        return 'catering and product shop'
+    if area >= 30 and (floor == 1 or floor == 2 or floor == 0):
+        return 'catering'
+    if area >= 50 and (floor == 1 or floor == 0):
+        return "product shop"
+
+#ручная функция, не предназначенная для реальной работы. Поиск осуществляется в app.py таким же образом
+def search_nearby(lat: float, lng: float, bus_type: str, radius: int = 1000, limit: int = 20):
     print("\n" + "=" * 60)
     print(f" ПОИСК В РАДИУСЕ {radius}м")
     print("=" * 60)
@@ -421,7 +438,15 @@ def search_nearby(lat: float, lng: float, radius: int = 1000, limit: int = 20):
 
             distance = haversine_distance(lat, lng, prop['latitude'], prop['longitude'])
             if distance <= radius:
+
+
                 prop_copy = prop.copy()
+                if bus_type == "food_shop":
+                    if is_suitable_for(prop_copy) == 'catering':
+                        break
+                if bus_type == "cafe":
+                    if is_suitable_for(prop_copy) == 'product shop':
+                        break
                 prop_copy['distance'] = distance
 
 
@@ -457,7 +482,7 @@ def search_nearby(lat: float, lng: float, radius: int = 1000, limit: int = 20):
         print(f"    {prop['traffic']} трафик |  {prop['competitors']} конкурентов")
 
     return nearby[:limit]
-
+'''
 def format_for_api(locations: List[Dict[str, Any]], search_center: tuple = None) -> List[Dict[str, Any]]:
     formatted = []
 
@@ -496,7 +521,7 @@ def format_for_api(locations: List[Dict[str, Any]], search_center: tuple = None)
 
     formatted.sort(key=lambda x: x['score'], reverse=True)
     return formatted
-
+'''
 
 
 import os

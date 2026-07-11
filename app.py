@@ -1,9 +1,8 @@
 from flask import Flask, render_template, request, jsonify
 import sqlite3
 import locations_algo
-from datetime import datetime
 import threading
-import os
+
 
 app = Flask(__name__)
 
@@ -56,23 +55,6 @@ def index():
     return render_template('index.html')
 
 
-@app.route('/api/save_search', methods=['POST'])
-def save_search():
-    try:
-        data = request.json
-        conn = sqlite3.connect('database_search.db')
-        c = conn.cursor()
-        c.execute('''INSERT INTO searches 
-                     (latitude, longitude, radius, business_type, area, max_price, min_score)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                  (data['lat'], data['lng'], data['radius'], data.get('business_type', 'cafe'),
-                   int(data.get('area', 50)), int(data.get('max_price', 100000)), int(data.get('min_score', 70))))
-        conn.commit()
-        conn.close()
-        return jsonify({'status': 'success'})
-    except Exception as e:
-        print(f"Ошибка сохранения: {e}")
-        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 
 @app.route('/api/get_locations', methods=['POST'])
@@ -86,6 +68,7 @@ def get_locations():
         area = int(data.get('area', 50))
         max_price = int(data.get('max_price', 100000))
         min_score = int(data.get('min_score', 70))
+        bus_type = data.get('business_type','cafe')
 
         print(f"\n{'=' * 60}")
         print(f"ПОИСК")
@@ -118,11 +101,16 @@ def get_locations():
                 if distance <= radius:
                     prop_copy = prop.copy()
                     prop_copy['distance'] = distance
-
+                    if bus_type == "food_shop":
+                        if locations_algo.is_suitable_for(prop_copy) == 'catering':
+                            continue
+                    if bus_type == "cafe":
+                        if locations_algo.is_suitable_for(prop_copy) == 'product shop':
+                            continue
                     # ПОЛУЧАЕМ КОНКУРЕНТОВ ИЗ БАЗЫ OSM
                     try:
                         competitors_count = locations_algo.estimate_competitors(prop_copy['latitude'],
-                                                                                prop_copy['longitude'], 500)
+                                                                                prop_copy['longitude'], bus_type,500)
                     except:
                         competitors_count = 5
 
@@ -153,8 +141,7 @@ def get_locations():
                         name = f"Локация #{i + 1}"
 
                 price = float(loc.get('price', 150000))
-                if price < 10000:
-                    price = price * 30
+
 
                 area_value = float(loc.get('area', 50))
 
@@ -169,7 +156,8 @@ def get_locations():
                     'lng': float(loc.get('longitude', 0)),
                     'traffic': loc.get('traffic', 'средний'),
                     'competitors': int(loc.get('competitors', 3)),
-                    'distance': int(round(loc.get('distance', 0)))
+                    'distance': int(round(loc.get('distance', 0))),
+                    'url' : loc.get('url', '')
                 })
             except Exception as e:
                 continue
