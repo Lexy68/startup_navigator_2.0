@@ -110,10 +110,12 @@ def get_locations():
                     prop_copy = prop.copy()
                     prop_copy['distance'] = distance
                     if bus_type == "food_shop":
-                        if locations_algo.is_suitable_for(prop_copy) == 'catering':
+                        if locations_algo.is_suitable_for(prop_copy) == 'catering' or locations_algo.is_suitable_for(prop_copy) == None:
+                            print("это не подходит под ваш тип бизнеса!")
                             continue
                     if bus_type == "cafe":
-                        if locations_algo.is_suitable_for(prop_copy) == 'product shop':
+                        if locations_algo.is_suitable_for(prop_copy) == 'product shop'or locations_algo.is_suitable_for(prop_copy) == None:
+                            print("это не подходит под ваш тип бизнеса!")
                             continue
                     # ПОЛУЧАЕМ КОНКУРЕНТОВ ИЗ БАЗЫ OSM
                     try:
@@ -192,11 +194,13 @@ def get_locations():
         print(f"После фильтрации: {len(filtered)}")
 
         # ЕСЛИ МАЛО РЕЗУЛЬТАТОВ - ПОКАЗЫВАЕМ ЛУЧШИЕ
+        #это ломает всю фильтрацию !!!!!не использовать
+        '''
         if len(filtered) < 5 and formatted_locations:
             print("Мало результатов, возвращаем топ-10 по рейтингу")
             formatted_locations.sort(key=lambda x: x['score'], reverse=True)
             filtered = formatted_locations[:10]
-
+        '''
         return jsonify({'locations': filtered})
 
     except Exception as e:

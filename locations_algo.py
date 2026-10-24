@@ -38,9 +38,8 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
 def get_ads_api():
     token = 'e8607e611e53d128bfdb2978a5a4fd7c'
     properties = []
-    current_time = datetime.now().strftime("%H:%M:%S")
     today = datetime.now()
-    two_days_ago = today - timedelta(days=8)
+    two_days_ago = today - timedelta(days=14)
     fl = True
     while fl:
 
@@ -411,6 +410,8 @@ def is_suitable_for(prop):
     area = prop.get('area',0)
     floor = prop.get('floor',0)
 
+    if 'офис' in prop.get('title','')  or 'офисное' in prop.get('title','') or 'офис' in prop.get('description','')  or 'офисное' in prop.get('description',''):
+        return None
     if area >= 50 and (floor == 1 or floor == 0 or floor == 2):
         return 'catering and product shop'
     if area >= 30 and (floor == 1 or floor == 2 or floor == 0):
