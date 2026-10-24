@@ -91,14 +91,22 @@ def get_locations():
 
         # ПОИСК В РАДИУСЕ
         nearby = []
+        seen_ids = set()
         for prop in cached_locations:
             try:
                 if 'latitude' not in prop or 'longitude' not in prop:
+                    print(f"Пропущен объект без координат: {prop.get('id')}")
                     continue
+                prop_id = str(prop.get('id', ''))
+                if prop_id in seen_ids:
+                    continue
+                seen_ids.add(prop_id)
 
                 distance = locations_algo.haversine_distance(lat, lng, prop['latitude'], prop['longitude'])
 
                 if distance <= radius:
+
+                    print(f"Объект в радиусе: {prop.get('address')}, расстояние: {distance:.0f}")
                     prop_copy = prop.copy()
                     prop_copy['distance'] = distance
                     if bus_type == "food_shop":
@@ -115,7 +123,15 @@ def get_locations():
                         competitors_count = 5
 
                     prop_copy['competitors'] = competitors_count
-                    prop_copy['score'] = locations_algo.calculate_location_score(distance, radius)
+                    traffic_map = {'низкий': 1, 'средний': 2, 'высокий': 3, 'очень высокий': 4}
+                    traffic_value = traffic_map.get(prop_copy.get('traffic', 'средний'), 2)
+
+                    price_val = float(prop_copy.get('price') or 0)
+                    area_val = float(prop_copy.get('area') or 0)
+
+                    score = 70 + (traffic_value * 5) - (competitors_count * 2) - (price_val / 5000) + (area_val / 20)
+                    score = max(0, min(100, score))
+                    prop_copy['score'] = round(score, 2)
                     prop_copy['traffic'] = locations_algo.estimate_traffic(competitors_count)
 
                     nearby.append(prop_copy)
@@ -157,7 +173,8 @@ def get_locations():
                     'traffic': loc.get('traffic', 'средний'),
                     'competitors': int(loc.get('competitors', 3)),
                     'distance': int(round(loc.get('distance', 0))),
-                    'url' : loc.get('url', '')
+                    'url' : loc.get('url', ''),
+                    'deal_type' : loc.get('deal_type', '')
                 })
             except Exception as e:
                 continue

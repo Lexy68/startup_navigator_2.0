@@ -497,8 +497,8 @@ def update_competitors_product_shop_periodically():
 # ============ АВТОЗАПУСК ============
 
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
-    update_competitors_catering_periodically()
-    update_competitors_product_shop_periodically()
+    #update_competitors_catering_periodically()
+    #update_competitors_product_shop_periodically()
 
     # ===== ВАЖНО: НЕ ДАЁМ СКРИПТУ ЗАВЕРШИТЬСЯ =====
     print("\nСкрипт запущен. Фоновые потоки работают...")

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html>
 <head>
@@ -609,6 +610,7 @@
                             <span class="badge rounded-pill ${scoreClass} score-badge">${Math.round(location.score)}</span>
                         </div>
                         <p class="card-text text-muted small mb-2">${location.address}</p>
+                        <p class="small mb-1"><strong>${location.deal_type === 'Продам' ? 'Продажа' : 'Аренда'}</strong></p>
                         <div class="row small mb-2">
                             <div class="col-6"><strong>${location.price.toLocaleString()} руб.</strong></div>
                             <div class="col-6"><strong>${location.area} м²</strong></div>

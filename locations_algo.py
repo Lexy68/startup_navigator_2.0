@@ -9,12 +9,12 @@ from competitors_finder import  count_competitors_in_radius_product_shop,count_c
 import requests
 
 
-
+MAXIMUM_PROPERTIES = 8000
 CACHE_FILE = 'general_database_premises.json'
 CACHE_EXPIRY_DAYS = 7
 UPDATE_INTERVAL_HOURS = 1
 LIM = 50 #change on 1000 in prod
-
+exist_ids = []
 properties_cache = []
 last_update_time = None
 update_lock = threading.Lock()
@@ -36,14 +36,15 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
 
 #здесь будет запрос в ads api ПО МОСКВЕ, коммерческие помещения, цена, тип должен быть указан отдельно сдам продам, оба нужны, адрес, и используем сразу save to cache с api сразу. Нужно название цена
 def get_ads_api():
-    token = ''
+    token = 'e8607e611e53d128bfdb2978a5a4fd7c'
     properties = []
     current_time = datetime.now().strftime("%H:%M:%S")
-    today = date.today()
-    two_days_ago = today - timedelta(days=2)
+    today = datetime.now()
+    two_days_ago = today - timedelta(days=8)
     fl = True
     while fl:
-        response = requests.get(f'https://ads-api.ru/main/api?user=user@localhost.net&token={token}&format=json&date1={two_days_ago}+17:00:00&date2={today}+{current_time}&city=Москва&withcoords=1&nedvigimost_type=1,2&category_id=7', timeout=60)
+
+        response = requests.get(f'https://ads-api.ru/main/api?user=crazypelmen666@gmail.com&token={token}&format=json&date1={two_days_ago.strftime("%Y-%m-%d")}+17:00:00&date2={today.strftime("%Y-%m-%d")}+{today.strftime("%H:%M:%S")}&city=Москва&withcoords=1&nedvigimost_type=1,2&category_id=7', timeout=60)
         raw_data = response.json()
 
         # Проверяем успешность ответа
@@ -54,6 +55,7 @@ def get_ads_api():
 
         items = raw_data.get('data', [])
         print(f"Получено сырых объектов {len(items)}")
+
         if (len(items) < LIM):
             if (len(items) == 0):
                 print("len(items) = 0, end cycle.")
@@ -86,6 +88,12 @@ def get_ads_api():
 
 
         for item in items:
+            item_id = str(item.get('id', ''))
+
+            if item_id in exist_ids:
+                print("ликвидирован повтор! ")
+                continue
+            exist_ids.append(item_id)
             try:
 
                 coords = item.get('coords', {})
@@ -106,21 +114,21 @@ def get_ads_api():
                 area = 0
 
                 params = item.get('params', {})
-                if 'Площадь' in params:
+                if 'Общая площадь' in params:
                     try:
-                        area = float(params['Площадь'].replace(',', '.'))
+                        area = float(str(params['Общая площадь']).replace(',', '.'))
+                    except:
+                        pass
+
+                if area == 0 and 'param_4922' in item:
+                    try:
+                        area = float(str(item['param_4922']).replace(',', '.'))
                     except:
                         pass
 
                 if area == 0 and 'param_2313' in item:
                     try:
-                        area = float(item['param_2313'].replace(',', '.'))
-                    except:
-                        pass
-
-                if area == 0 and 'param_2515' in item:
-                    try:
-                        area = float(item['param_2515'].replace(',', '.'))
+                        area = float(str(item['param_2313']).replace(',', '.'))
                     except:
                         pass
 
@@ -202,6 +210,9 @@ def get_ads_api():
                     continue
 
                 properties.append(prop)
+                if (len(properties) > MAXIMUM_PROPERTIES):
+                    print("maximum был превышен. остановка. ")
+                    return properties
 
             except Exception as e:
                 print(f"Ошибка обработки объекта: {e}")
@@ -364,13 +375,6 @@ def force_update_data():
     return None
 
 
-def calculate_location_score(distance: float, radius: int) -> float:
-    distance_factor = max(0, 1 - (distance / radius))
-    base_score = 70 + 20 * distance_factor
-
-    final_score = base_score
-    return max(0, min(100, round(final_score, 1)))
-
 
 def estimate_competitors(lat: float, lon: float,bus_type:str, radius: int = 500)-> int:
     """Считает реальных конкурентов из базы OSM в радиусе"""
@@ -415,6 +419,7 @@ def is_suitable_for(prop):
         return "product shop"
 
 #ручная функция, не предназначенная для реальной работы. Поиск осуществляется в app.py таким же образом
+'''
 def search_nearby(lat: float, lng: float, bus_type: str, radius: int = 1000, limit: int = 20):
     print("\n" + "=" * 60)
     print(f" ПОИСК В РАДИУСЕ {radius}м")
@@ -482,6 +487,7 @@ def search_nearby(lat: float, lng: float, bus_type: str, radius: int = 1000, lim
         print(f"    {prop['traffic']} трафик |  {prop['competitors']} конкурентов")
 
     return nearby[:limit]
+'''
 '''
 def format_for_api(locations: List[Dict[str, Any]], search_center: tuple = None) -> List[Dict[str, Any]]:
     formatted = []
