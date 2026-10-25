@@ -39,7 +39,7 @@ def get_ads_api():
     token = 'e8607e611e53d128bfdb2978a5a4fd7c'
     properties = []
     today = datetime.now()
-    two_days_ago = today - timedelta(days=14)
+    two_days_ago = today - timedelta(days=35)
     fl = True
     while fl:
 
@@ -66,7 +66,7 @@ def get_ads_api():
             print('data not exist')
             break
         try:
-            last_date = datetime.strptime(last_item_date, '%Y-%m-%d %H:%M:%S').date()
+            last_date = datetime.strptime(last_item_date, '%Y-%m-%d %H:%M:%S')
             today = last_date
             if two_days_ago >= today:
                 print("protect from cycle.")
@@ -74,7 +74,7 @@ def get_ads_api():
         except:
 
             try:
-                last_date = datetime.strptime(last_item_date.split()[0], '%Y-%m-%d').date()
+                last_date = datetime.strptime(last_item_date.split()[0], '%Y-%m-%d')
                 today = last_date
             except:
                 print("Не могу открыть дату, останавливаюсь")
@@ -87,12 +87,16 @@ def get_ads_api():
 
 
         for item in items:
+            is_actual = item.get('is_actual', '')
             item_id = str(item.get('id', ''))
-
+            if str(is_actual) == "0":
+                print("причина ликвидации: неактуальность.")
+                continue
             if item_id in exist_ids:
-                print("ликвидирован повтор! ")
+                print("причина ликвидации: дубликат.")
                 continue
             exist_ids.append(item_id)
+
             try:
 
                 coords = item.get('coords', {})
@@ -288,6 +292,7 @@ def update_data_periodically():
 
             print(f" ОБНОВЛЕНИЕ ДАННЫХ")
             print(f" Время: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            
 
             new_data = get_ads_api()
             if new_data:
@@ -322,6 +327,7 @@ def start_auto_update():
 
     # ПРОВЕРЯЕМ ЕСТЬ ЛИ КЕШ
     cache_data = load_from_cache()
+    
     if cache_data:
         print(f" Найден кеш: {len(cache_data)} объектов")
         properties_cache = cache_data
@@ -340,11 +346,23 @@ def start_auto_update():
         else:
             print(" Не удалось отправить запрос")
             properties_cache = []
+    #типо принудительное обновление для loc algo
+    '''print("запрос в api адс")
+    properties_cache = get_ads_api()
+    '''
+    if properties_cache:
+        last_update_time = datetime.now()
+        save_to_cache(properties_cache)
+        print(f"\n  ЗАГРУЗКА ЗАВЕРШЕНА!")
+        print(f" Объектов в базе: {len(properties_cache)}")
+    else:
+        print(" Не удалось отправить запрос")
+        properties_cache = []
 
 
-    update_thread = threading.Thread(target=update_data_periodically, daemon=True)
-    update_thread.start()
-    print("\nАВТООБНОВЛЕНИЕ ДАННЫХ ЗАПУЩЕНО (КАЖДЫЙ ЧАС)\n")
+    #update_thread = threading.Thread(target=update_data_periodically, daemon=True)
+    #update_thread.start()
+    #print("\nАВТООБНОВЛЕНИЕ ДАННЫХ ЗАПУЩЕНО (КАЖДЫЙ ЧАС)\n")
 
 
 def get_current_data():
@@ -410,13 +428,17 @@ def is_suitable_for(prop):
     area = prop.get('area',0)
     floor = prop.get('floor',0)
 
-    if 'офис' in prop.get('title','')  or 'офисное' in prop.get('title','') or 'офис' in prop.get('description','')  or 'офисное' in prop.get('description',''):
+    if "торгово-офис" not in prop.get('title','') and ('офис' in prop.get('title','')  or 'офисное' in prop.get('title','') or 'склад' in prop.get('title','')  or 'склад' in prop.get('title','') or prop.get('param_4872','') == 'Складское помещение' or prop.get('param_4869','') == 'Офисное помещение' or prop.get('param_4869','') == 'Гостиница' or 'офис' in str(prop.get('params', {}).get('Вид объекта', '')) or 'Офис' in str(prop.get('params', {}).get('Вид объекта', '')) or 'склад' in str(prop.get('params', {}).get('Вид объекта', '')) or 'Склад' in str(prop.get('params', {}).get('Вид объекта', '')) or 'производство' in prop.get('title','') or 'Производство' in prop.get('title','')):
+        print("подозрение на офис, склад и прочее.")
         return None
-    if area >= 50 and (floor == 1 or floor == 0 or floor == 2):
+    if area >= 50 and area<=700 and (floor == 1 or floor == 0 or floor == 2):
+        print("для всего подходит.")
         return 'catering and product shop'
-    if area >= 30 and (floor == 1 or floor == 2 or floor == 0):
+    if area >= 40 and area <= 700 and (floor == 1 or floor == 2 or floor == 0 or floor == 3):
+        print("только общепит.")
         return 'catering'
-    if area >= 50 and (floor == 1 or floor == 0):
+    if area >= 50 and (floor == 1 or floor == 0 or floor == 2):
+        print("только прод магазины")
         return "product shop"
 
 #ручная функция, не предназначенная для реальной работы. Поиск осуществляется в app.py таким же образом

@@ -111,11 +111,17 @@ def get_locations():
                     prop_copy['distance'] = distance
                     if bus_type == "food_shop":
                         if locations_algo.is_suitable_for(prop_copy) == 'catering' or locations_algo.is_suitable_for(prop_copy) == None:
-                            print("это не подходит под ваш тип бизнеса!")
+                            print('-'*60)
+                            print("это не тот тип бизнеса!")
+                            print(prop.get('url'))
+                            print('-' * 60)
                             continue
                     if bus_type == "cafe":
-                        if locations_algo.is_suitable_for(prop_copy) == 'product shop'or locations_algo.is_suitable_for(prop_copy) == None:
-                            print("это не подходит под ваш тип бизнеса!")
+                        if locations_algo.is_suitable_for(prop_copy) == 'product shop' or locations_algo.is_suitable_for(prop_copy) == None:
+                            print('-' * 60)
+                            print("это не тот тип бизнеса!")
+                            print(prop.get('url'))
+                            print('-' * 60)
                             continue
                     # ПОЛУЧАЕМ КОНКУРЕНТОВ ИЗ БАЗЫ OSM
                     try:

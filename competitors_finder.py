@@ -255,7 +255,7 @@ def update_competitors_catering_periodically():
 class CompetitorAnalytherProductShop:
 
     def __init__(self):
-        self.url = "https://overpass.kumi.systems/api/interpreter"
+        self.url = "https://overpass.private.coffee/api/interpreter"
         self.session = requests.Session()
         self.session.timeout = 120
 
@@ -306,7 +306,7 @@ class CompetitorAnalytherProductShop:
         bbox = self._get_bounding_box(moscow_lat, moscow_lon, radius_km)
 
         amen_map = {
-            "продукты": ["supermarket", "grocery", "convenience"],
+            "продукты": ["supermarket", "grocery", "convenience", "food store", "minimarket", "food hall"],
         }
 
         amens = amen_map.get(bus_type, [bus_type])
