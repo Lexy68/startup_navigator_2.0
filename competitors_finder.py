@@ -495,7 +495,7 @@ def update_competitors_product_shop_periodically():
 
 
 # ============ АВТОЗАПУСК ============
-
+'''
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
     #update_competitors_catering_periodically()
     #update_competitors_product_shop_periodically()
@@ -508,3 +508,4 @@ if not os.environ.get('WERKZEUG_RUN_MAIN'):
             time.sleep(1)
     except KeyboardInterrupt:
         print("\nОстановка скрипта...")
+'''

@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, jsonify
 import sqlite3
 import locations_algo
 import threading
-
+import traffic_infr
 
 app = Flask(__name__)
 
@@ -92,6 +92,8 @@ def get_locations():
         # ПОИСК В РАДИУСЕ
         nearby = []
         seen_ids = set()
+        f = 0
+        f2 = 0
         for prop in cached_locations:
             try:
                 if 'latitude' not in prop or 'longitude' not in prop:
@@ -107,10 +109,12 @@ def get_locations():
                 if distance <= radius:
 
                     print(f"Объект в радиусе: {prop.get('address')}, расстояние: {distance:.0f}")
+                    f2+=1
                     prop_copy = prop.copy()
                     prop_copy['distance'] = distance
                     if bus_type == "food_shop":
                         if locations_algo.is_suitable_for(prop_copy) == 'catering' or locations_algo.is_suitable_for(prop_copy) == None:
+                            f+=1
                             print('-'*60)
                             print("это не тот тип бизнеса!")
                             print(prop.get('url'))
@@ -118,6 +122,7 @@ def get_locations():
                             continue
                     if bus_type == "cafe":
                         if locations_algo.is_suitable_for(prop_copy) == 'product shop' or locations_algo.is_suitable_for(prop_copy) == None:
+                            f+=1
                             print('-' * 60)
                             print("это не тот тип бизнеса!")
                             print(prop.get('url'))
@@ -131,19 +136,38 @@ def get_locations():
                         competitors_count = 5
 
                     prop_copy['competitors'] = competitors_count
-                    traffic_map = {'низкий': 1, 'средний': 2, 'высокий': 3, 'очень высокий': 4}
-                    traffic_value = traffic_map.get(prop_copy.get('traffic', 'средний'), 2)
+                    try:
+                        prop_copy['traffic'] = traffic_infr.get_traffic_score_in_radius(prop_copy.get('latitude'),
+                                                                                        prop_copy.get('longitude'))
+                    except Exception as e:
+                        print(f"Ошибка трафика: {e}")
+                        prop_copy['traffic'] = 0
+                    traffic_value = prop_copy.get('traffic')
 
                     price_val = float(prop_copy.get('price') or 0)
+                    price_val = 5000 #заглушка от деления на ноль
+                    price_score = min(100,500000/price_val)
                     area_val = float(prop_copy.get('area') or 0)
+                    area_score = 0
+                    if area_val >= 50 and area_val<=120:
+                        area_score = 100
+                    if (area_val >= 30 and area_val<50) or (area_val > 120 and area_val <= 300):
+                        area_score = 70
+                    if (area_val < 30) or (area_val > 300):
+                        area_score = 30
+                    competition_score = max(0,100-(competitors_count*10))
 
-                    score = 70 + (traffic_value * 5) - (competitors_count * 2) - (price_val / 5000) + (area_val / 20)
+                    score = traffic_value*0.35+competition_score*0.25+price_score*0.25+area_score*0.15
+                    print(f'competition_score = {competition_score}/traffic_value{traffic_value}/price_score{price_score}/area_score{area_score}')
+                    print(f'score = {score}')
                     score = max(0, min(100, score))
                     prop_copy['score'] = round(score, 2)
-                    prop_copy['traffic'] = locations_algo.estimate_traffic(competitors_count)
+
+
 
                     nearby.append(prop_copy)
             except Exception as e:
+                print(f"ОШИБКА ПРИ ОБРАБОТКЕ ОБЪЕКТА: {e}")
                 continue
 
         print(f"Найдено объектов в радиусе: {len(nearby)}")
@@ -198,15 +222,10 @@ def get_locations():
                 filtered.append(loc)
 
         print(f"После фильтрации: {len(filtered)}")
+        print(f'{f} объектов не прошло фильтр.')
+        print(f'{(f/f2)*100}% объектов в радиусе не прошло обязательный фильтр.')
 
-        # ЕСЛИ МАЛО РЕЗУЛЬТАТОВ - ПОКАЗЫВАЕМ ЛУЧШИЕ
-        #это ломает всю фильтрацию !!!!!не использовать
-        '''
-        if len(filtered) < 5 and formatted_locations:
-            print("Мало результатов, возвращаем топ-10 по рейтингу")
-            formatted_locations.sort(key=lambda x: x['score'], reverse=True)
-            filtered = formatted_locations[:10]
-        '''
+
         return jsonify({'locations': filtered})
 
     except Exception as e:
@@ -222,11 +241,8 @@ def calculate_score():
         data = request.json
         price = float(data.get('price', 0))
         area = float(data.get('area', 0))
-        traffic = data.get('traffic', 'средний')
         competitors = int(data.get('competitors', 0))
-
-        traffic_map = {'низкий': 1, 'средний': 2, 'высокий': 3, 'очень высокий': 4}
-        traffic_value = traffic_map.get(traffic, 2)
+        traffic_value = data.get('traffic')
 
         score = 70 + (traffic_value * 5) - (competitors * 2) - (price / 5000) + (area / 20)
         score = max(0, min(100, score))

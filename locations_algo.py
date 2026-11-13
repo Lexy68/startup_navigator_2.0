@@ -413,16 +413,7 @@ def estimate_competitors(lat: float, lon: float,bus_type:str, radius: int = 500)
         return 3
 
 
-def estimate_traffic(competitors: int) -> str:
-    """Оценка трафика на основе количества конкурентов"""
-    if competitors <= 5:
-        return "низкий"
-    elif competitors <= 13:
-        return "средний"
-    elif competitors <= 20:
-        return "высокий"
-    else:
-        return "очень высокий"
+
 
 def is_suitable_for(prop):
     area = prop.get('area',0)
@@ -554,6 +545,7 @@ def format_for_api(locations: List[Dict[str, Any]], search_center: tuple = None)
 
 
 import os
-
+'''
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
     start_auto_update()
+'''
