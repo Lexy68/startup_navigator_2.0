@@ -494,7 +494,7 @@ def update_competitors_product_shop_periodically():
     print(" Фоновое обновление конкурентов (продуктовые магазины) запущено (раз в 5 дней)")
 
 
-# ============ АВТОЗАПУСК ============
+
 '''
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
     #update_competitors_catering_periodically()

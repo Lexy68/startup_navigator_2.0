@@ -545,7 +545,6 @@ def format_for_api(locations: List[Dict[str, Any]], search_center: tuple = None)
 
 
 import os
-'''
+
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
     start_auto_update()
-'''

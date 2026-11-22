@@ -3,7 +3,7 @@ import sqlite3
 import locations_algo
 import threading
 import traffic_infr
-
+import process_initiator
 app = Flask(__name__)
 
 data_lock = threading.Lock()
@@ -145,7 +145,8 @@ def get_locations():
                     traffic_value = prop_copy.get('traffic')
 
                     price_val = float(prop_copy.get('price') or 0)
-                    price_val = 5000 #заглушка от деления на ноль
+                    if price_val == 0 or price_val == '0':
+                        price_val = 5000 #заглушка от деления на ноль
                     price_score = min(100,500000/price_val)
                     area_val = float(prop_copy.get('area') or 0)
                     area_score = 0
