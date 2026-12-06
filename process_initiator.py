@@ -68,5 +68,6 @@ def start_osm_update_periodically():
 
     thread = threading.Thread(target=update_job, daemon=True)
     thread.start()
+
 if not os.environ.get('WERKZEUG_RUN_MAIN'):
     start_osm_update_periodically()

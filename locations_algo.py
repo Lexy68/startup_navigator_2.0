@@ -9,11 +9,11 @@ from competitors_finder import  count_competitors_in_radius_product_shop,count_c
 import requests
 
 
-MAXIMUM_PROPERTIES = 8000
+MAXIMUM_PROPERTIES = 30000
 CACHE_FILE = 'general_database_premises.json'
 CACHE_EXPIRY_DAYS = 7
 UPDATE_INTERVAL_HOURS = 1
-LIM = 50 #change on 1000 in prod
+LIM = 1000 #change on 1000 in prod
 exist_ids = []
 properties_cache = []
 last_update_time = None
