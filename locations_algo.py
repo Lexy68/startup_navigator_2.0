@@ -89,7 +89,7 @@ def get_ads_api():
         for item in items:
             is_actual = item.get('is_actual', '')
             item_id = str(item.get('id', ''))
-            if str(is_actual) == "0":
+            if str(is_actual) == "0" or is_actual == False or is_actual == 0 or is_actual == "false" or is_actual == "False":
                 print("причина ликвидации: неактуальность.")
                 continue
             if item_id in exist_ids:
